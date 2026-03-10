@@ -1,0 +1,101 @@
+/* 
+This program will numerically compute the integral of
+                  4/(1+x*x)				  
+from 0 to 1.  The value of this integral is pi. 
+It uses the timer from the OpenMP runtime library
+*/
+#include <stdio.h>
+#include <stdlib.h>
+#include <omp.h>
+
+double compute_pi(double step);
+void usage(char prog_name[]);
+static long num_steps = 1000000;
+
+int main (int argc, char **argv)
+{
+	double start_time, run_time=0, pi, step;
+	int iter;
+
+	if (argc != 2) {
+		usage(argv[0]);
+		exit (-1);
+	}
+	
+	iter=atoi(argv[1]);
+	step = 1.0/(double)num_steps;
+	for(int i=0; i<iter; i++){
+        /* Record the time for staring the computation of pi */
+		start_time = omp_get_wtime();
+		pi=compute_pi(step);
+        /* Record the time for ending of the computation of pi and
+		find the elapsed time for the computation of pi
+		Note we are running the same process for multiple time and taking the average here */
+		run_time += omp_get_wtime() - start_time;
+		printf("Sequential: pi with 1000000 steps is ",false_sharing_pi(step)," in ",run_time);
+	}
+	printf("\n pi with %ld steps is %f in %f seconds\n",num_steps,pi,run_time/iter);
+    return EXIT_SUCCESS; 
+}
+
+/*--------------------------------------------------------------------
+ * Function:    compute_pi
+ * Purpose:     Compute number pi in serial
+ * In arg:      step
+ */  
+double compute_pi(double step){
+	double pi, x, sum=0.0;
+	for (int i=1;i<= num_steps; i++){
+		x = (i-0.5)*step;
+		sum = sum + 4.0/(1.0+x*x);
+	}
+	pi = step * sum;
+	return pi;
+} /* compute_pi */
+
+/*--------------------------------------------------------------------
+ * Function:    usage
+ * Purpose:     Print command line for function
+ * In arg:      prog_name
+ */
+void usage(char prog_name[]) {
+   fprintf(stderr, "usage:  %s <number of times to run>\n", prog_name);
+} /* usage */
+
+double false_sharing_pi(double step){
+	#define NUM_THREADS 2
+	int nthreads ;
+	double pi , sum [ NUM_THREADS ];
+	step = 1.0/( double ) num_steps ;
+	omp_set_num_threads ( NUM_THREADS ) ;
+	# pragma omp parallel
+	{
+		int i , id , tthreads ; double x ;
+		tthreads = omp_get_num_threads () ;
+		id = omp_get_thread_num () ;
+		if ( id ==0) nthreads = tthreads ;
+		for ( i = id , sum [ id ]=0.0; i < num_steps ; i = i + tthreads ) {
+			x = ( i +0.5) * step ;
+			sum [ id ] = sum [ id ] + 4.0/(1.0+ x * x ) ;
+		}
+	}
+	for (int i =0 , pi =0.0; i < nthreads ; i ++)
+	pi += step * sum [ i ];
+
+}
+double race_condition_pi(){
+	int i , tthreads , id ;
+	double step , pi = 0.0 , sum = 0.0 , x ;
+	step = 1.0/( double ) num_steps ;
+	# pragma omp parallel
+	{
+		tthreads = omp_get_num_threads () ;
+		
+		id = omp_get_thread_num () ;
+		for ( i = id ; i < num_steps ; i += tthreads ) {
+		x = ( i +0.5) * step ;
+		sum = sum + 4.0/(1.0+ x * x ) ;
+		}
+	}
+	pi += step * sum;
+}
